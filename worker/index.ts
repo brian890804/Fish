@@ -5,12 +5,15 @@ import { loadTideEvents, refreshTide } from "./tide";
 import { isEgiColor } from "../shared/egi";
 import { PUSH_HOUR, describe, goodWindows, sendToAll } from "./push";
 import { twHour } from "../shared/conditions";
-import { MAX_PHOTO_BYTES, MAX_THUMB_BYTES, deletePhotos, getPhoto, putPhoto, putThumb } from "./photos";
+import { MAX_PHOTO_BYTES, MAX_THUMB_BYTES, deletePhotos, getPhoto, migrateLegacyPhotos, putPhoto, putThumb } from "./photos";
 import { bumpVersion, cached } from "./cache";
 import { SESSION_COOKIE, createUser, inviteOk, loginUser, makeSession, readCookie, sessionCookie, sessionUserId, usernameOf } from "./auth";
 
 export interface Env {
+  /** 紀錄、天氣、設定 */
   DB: D1Database;
+  /** 照片（獨立的 fish-photos 資料庫） */
+  PHOTOS: D1Database;
   ASSETS: Fetcher;
   /** 中央氣象署開放資料金鑰（wrangler secret put CWA_API_KEY），沒設定時潮汐用模型 */
   CWA_API_KEY?: string;
@@ -247,7 +250,7 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
 
   // 照片用不可猜的 key 當檔名
   if (method === "GET" && seg[0] === "photos" && seg[1]) {
-    const photo = await getPhoto(env.DB, seg[1], url.searchParams.get("s") === "thumb");
+    const photo = await getPhoto(env.PHOTOS, seg[1], url.searchParams.get("s") === "thumb", env.DB);
     if (!photo) return new Response("not found", { status: 404 });
     return new Response(photo.bytes, {
       headers: {
@@ -259,14 +262,14 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
   }
   // 還沒有縮圖的舊照片（前端會在背景補產生）
   if (method === "GET" && path === "/photos-missing-thumbs") {
-    const { results } = await env.DB.prepare("SELECT key FROM photos WHERE thumb IS NULL LIMIT 30").all<{ key: string }>();
+    const { results } = await env.PHOTOS.prepare("SELECT key FROM photos WHERE thumb IS NULL LIMIT 30").all<{ key: string }>();
     return json(results.map((r) => r.key));
   }
   // 上傳縮圖：照片上傳後，前端另外送一張小圖
   if (method === "POST" && seg[0] === "photos" && seg[1] && seg[2] === "thumb") {
     const data = await req.arrayBuffer();
     if (data.byteLength === 0 || data.byteLength > MAX_THUMB_BYTES) throw new HttpError(400, "縮圖大小不正確");
-    if (!(await putThumb(env.DB, seg[1], data))) throw new HttpError(404, "找不到照片");
+    if (!(await putThumb(env.PHOTOS, seg[1], data))) throw new HttpError(404, "找不到照片");
     return json({ ok: true });
   }
 
@@ -377,7 +380,7 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
       env.DB.prepare("DELETE FROM catches WHERE trip_id = ?").bind(id),
       env.DB.prepare("DELETE FROM trips WHERE id = ?").bind(id),
     ]);
-    if (keys.length) ctx.waitUntil(deletePhotos(env.DB, keys));
+    if (keys.length) ctx.waitUntil(deletePhotos(env.PHOTOS, keys));
     return json({ ok: true });
   }
 
@@ -412,7 +415,7 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
       keys[0] ?? null, keys.length ? JSON.stringify(keys) : null, c.egi_color ?? null, c.water_color ?? null, id).first<any>();
     // 編輯時拿掉的照片，從資料庫刪掉
     const removed = photoKeysOf(old).filter((k) => !keys.includes(k));
-    if (removed.length) ctx.waitUntil(deletePhotos(env.DB, removed));
+    if (removed.length) ctx.waitUntil(deletePhotos(env.PHOTOS, removed));
     await stretchTrip(env, c.trip_id, c.caught_at);
     return json(toCatch(r));
   }
@@ -422,7 +425,7 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
     ).bind(Number(seg[1]), uid)
       .first<{ photo_key: string | null; photo_keys: string | null }>();
     const keys = r ? photoKeysOf(r) : [];
-    if (keys.length) ctx.waitUntil(deletePhotos(env.DB, keys));
+    if (keys.length) ctx.waitUntil(deletePhotos(env.PHOTOS, keys));
     return json({ ok: true });
   }
 
@@ -436,7 +439,7 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
     if (data.byteLength > MAX_PHOTO_BYTES) throw new HttpError(413, "圖片太大（上限約 1.8MB）");
     const ext = type.split("/")[1]?.replace("jpeg", "jpg").replace(/\+.*$/, "") ?? "jpg";
     const key = `${crypto.randomUUID()}.${ext}`;
-    await putPhoto(env.DB, key, type, data);
+    await putPhoto(env.PHOTOS, key, type, data);
     return json({ key }, 201);
   }
 
@@ -627,5 +630,7 @@ export default {
   async scheduled(_event, env, ctx) {
     // 先更新天氣，再用最新的預報判斷要不要推播
     ctx.waitUntil(refreshAll(env).then(() => dailyPush(env)).catch((e) => console.error("排程失敗", e)));
+    // 舊照片從 fish-db 搬到 fish-photos（搬完就沒事做）
+    ctx.waitUntil(migrateLegacyPhotos(env.DB, env.PHOTOS).then((n) => n && console.log("照片搬家", n)).catch((e) => console.error("照片搬家失敗", e)));
   },
 } satisfies ExportedHandler<Env>;

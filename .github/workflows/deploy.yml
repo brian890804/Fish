@@ -51,6 +51,12 @@ jobs:
             exit 1
           }
           cat out.txt
+          pnpm exec wrangler d1 migrations apply fish-photos --remote > out.txt 2>&1 || {
+            cat out.txt
+            echo "::error title=照片資料庫 migration 失敗::$(grep -v '^$' out.txt | tail -n 15 | tr '\n' ' ' | cut -c1-1500)"
+            exit 1
+          }
+          cat out.txt
 
       - name: Deploy Worker
         run: |

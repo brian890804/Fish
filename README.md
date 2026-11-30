@@ -166,7 +166,8 @@
 Cloudflare Worker「fishing」 ── 提供前端靜態檔（dist/）
         │                     └─ /api/*：出釣、釣獲、照片、預報、分析
         │
-        ├── D1 資料庫 fish-db ── 紀錄、天氣、潮汐、照片
+        ├── D1 資料庫 fish-db ──── 紀錄、天氣、潮汐
+        ├── D1 資料庫 fish-photos ── 照片
         │
         └── 排程 */20 * * * * ── 溫古魯 → Open-Meteo（補缺）→ 氣象署潮汐（需要時）
 ```
@@ -176,7 +177,7 @@ Cloudflare Worker「fishing」 ── 提供前端靜態檔（dist/）
 | 前端 | React 19 + MUI 9 + SWR，Vite 打包；900px 以上用電腦版（`src/pc/`），以下用手機版（`src/mobile/`）。手機版整個 App 固定一個螢幕高（`100dvh`），內容區捲動、底部導覽只有圖示並接在內容下面（不用 `position: fixed`，避免 iPhone 頁面短時導覽列被推上去） |
 | 後端 | Cloudflare Worker（`worker/`），同一個 Worker 也提供前端靜態檔 |
 | 資料庫 | Cloudflare D1（SQLite），schema 在 `migrations/` |
-| 照片 | 存在 D1 的 `photos` 表（不用 R2，免綁卡）。上傳前在手機端縮到長邊 1440px、目標每張約 300 KB 以內（太大會再逐步縮小，硬上限 1.5 MB；D1 免費版單一資料庫上限 500 MB），另外存一張約 360px 的**縮圖**（約 10–30 KB）；清單、表單、排行榜用縮圖，點開放大才載入原圖。舊照片沒有縮圖時，App 打開會在背景自動補 |
+| 照片 | 存在**獨立的 D1 資料庫 `fish-photos`**（binding `PHOTOS`）的 `photos` 表（不用 R2，免綁卡）。跟紀錄、天氣分開，各自有 500 MB 上限；帳號合計 5 GB，滿了可以再開一個。原本放在 `fish-db` 的舊照片由排程自動搬過去（確認大小一致才刪舊的），還沒搬到的照片會從舊庫讀。上傳前在手機端縮到長邊 1440px、目標每張約 300 KB 以內（太大會再逐步縮小，硬上限 1.5 MB；D1 免費版單一資料庫上限 500 MB），另外存一張約 360px 的**縮圖**（約 10–30 KB）；清單、表單、排行榜用縮圖，點開放大才載入原圖。舊照片沒有縮圖時，App 打開會在背景自動補 |
 | 共用邏輯 | `shared/conditions.ts`：時間換算、月相、潮汐判斷、分析分組、評分，前後端共用 |
 
 ---
@@ -213,7 +214,7 @@ Migration 依序是：
 
 push 到 `main` 會自動執行 `.github/workflows/deploy.yml`：
 
-安裝 → 建置 → 檢查 secret → **套用 D1 migration** → `wrangler deploy`
+安裝 → 建置 → 檢查 secret → **套用 D1 migration**（fish-db、fish-photos 兩個）→ `wrangler deploy`
 
 失敗時，錯誤原因會寫成 GitHub Actions 的 annotation，在 Actions 頁面就看得到。
 
@@ -233,6 +234,7 @@ push 到 `main` 會自動執行 `.github/workflows/deploy.yml`：
 
 ```bash
 npx wrangler d1 create fish-db        # 把 database_id 填進 wrangler.toml
+npx wrangler d1 create fish-photos    # 照片用，database_id 一樣填進 wrangler.toml
 pnpm db:migrate:remote
 npx wrangler secret put CWA_API_KEY
 pnpm deploy                           # 手動部署
@@ -272,11 +274,12 @@ worker/
   weather.ts       溫古魯／Open-Meteo 抓取與寫入（含陣風修正）
   tide.ts          中央氣象署潮汐預報
   analysis.ts      分析、評分、預報組合
-  photos.ts        照片存取（D1）
+  photos.ts        照片存取（D1 fish-photos）、舊照片搬家
   push.ts          好時段判斷與 Web Push 送出
 shared/
   conditions.ts    前後端共用：時間、月相、潮汐判斷、分析分組、評分
-migrations/        D1 schema
+migrations/        D1 schema（fish-db）
+migrations-photos/ 照片資料庫 schema（fish-photos）
 scripts/
   setup-push.mjs   產生推播金鑰並存成 Cloudflare secret
   build-icon.ts    產生 public/icon.svg（npx tsx scripts/build-icon.ts），再轉成 icon-192／512、apple-touch-icon PNG
@@ -294,7 +297,7 @@ scripts/
 
 ## 資料庫怎麼存
 
-同一個 D1 資料庫，分成兩類：
+`fish-db` 的資料分成兩類（照片在另一個資料庫 `fish-photos`，透過釣獲的 `photo_keys` 對應）：
 
 | 類型 | 資料表 | 說明 |
 |---|---|---|

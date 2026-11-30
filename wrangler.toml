@@ -18,3 +18,10 @@ binding = "DB"
 database_name = "fish-db"
 database_id = "5e434065-7f13-4828-94ae-938f1be5edad"
 migrations_dir = "migrations"
+
+# 照片獨立一個資料庫（D1 免費版每個資料庫上限 500MB；帳號合計 5GB，滿了可以再開一個）
+[[d1_databases]]
+binding = "PHOTOS"
+database_name = "fish-photos"
+database_id = "67c71b58-9584-47ca-9aad-2fd911497895"
+migrations_dir = "migrations-photos"
