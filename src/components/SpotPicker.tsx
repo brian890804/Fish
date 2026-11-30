@@ -29,7 +29,7 @@ export default function SpotPicker({
             <MenuItem key={s.id} selected={s.id === value?.id} onClick={() => { onChange(s.id); setAnchor(null); }}>
               <ListItemText
                 primary={s.name}
-                secondary={src ? `天氣：${src.name}` : s.wg_spot_id ? "天氣：自己抓（溫古魯）" : "天氣：自己抓"}
+                secondary={src ? `天氣：${src.name}` : "天氣：自己抓"}
               />
             </MenuItem>
           );

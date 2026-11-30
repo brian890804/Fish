@@ -1,5 +1,5 @@
-// 天氣／海況抓取：溫古魯（GFS 13km + GFS-Wave，就是溫古魯頁面最上面那張表）為主，
-// Open-Meteo 補上海溫與含潮汐的海面高度，溫古魯失敗或補抓過去資料時也用 Open-Meteo。
+// 天氣／海況抓取：全部來自 Open-Meteo（風用 NOAA GFS、浪用 GFS-Wave 16km、海溫與含潮汐的海面高度用 Marine 預設模型）。
+// 溫古魯從 2026-11-26 左右開始擋 Cloudflare 的連線（HTTP 403），所以不再抓；釣點的溫古魯 spot id 只用來開啟溫古魯網頁。
 import { hourFloor } from "../shared/conditions";
 
 export interface Spot {
@@ -46,106 +46,11 @@ function emptyRow(time: number, source: string): WeatherRow {
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-// ---------------- 溫古魯 ----------------
-
-const WG_BASE = "https://www.windguru.net/int/iapi.php";
-const KNOT_TO_MS = 0.514444;
-const WG_WIND_MODEL = 3; // GFS 13 km
-const WG_WAVE_MODEL = 84; // GFS-Wave 16 km
-
-async function wgGet(spotId: number, params: Record<string, string>): Promise<any> {
-  const qs = new URLSearchParams(params).toString();
-  const res = await fetch(`${WG_BASE}?${qs}`, {
-    headers: {
-      Referer: `https://www.windguru.net/${spotId}`,
-      "User-Agent":
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
-      Accept: "application/json, text/javascript, */*; q=0.01",
-    },
-  });
-  if (!res.ok) throw new Error(`windguru ${params.q} HTTP ${res.status}`);
-  return res.json();
-}
-
-interface WgModelRef {
-  id_model: number;
-  rundef: string;
-  cachefix: string;
-}
-
-async function wgModelRefs(spotId: number): Promise<Map<number, WgModelRef>> {
-  const data = await wgGet(spotId, { q: "forecast_spot", id_spot: String(spotId) });
-  const refs = new Map<number, WgModelRef>();
-  for (const tab of [...(data.tabs ?? []), ...(data.tabs_hidden ?? [])]) {
-    for (const m of tab.id_model_arr ?? []) {
-      if (!refs.has(m.id_model)) refs.set(m.id_model, m);
-    }
-  }
-  return refs;
-}
-
-async function wgForecast(spotId: number, ref: WgModelRef): Promise<any> {
-  const data = await wgGet(spotId, {
-    q: "forecast",
-    id_model: String(ref.id_model),
-    rundef: ref.rundef,
-    id_spot: String(spotId),
-    WGCACHEABLE: "21600",
-    cachefix: ref.cachefix,
-  });
-  if (!data.fcst?.hours) throw new Error(`windguru model ${ref.id_model} 沒有預報資料`);
-  return data.fcst;
-}
-
-/** 回傳 time → 部分欄位 */
-export async function fetchWindguru(spotId: number): Promise<Map<number, Partial<WeatherRow>>> {
-  const refs = await wgModelRefs(spotId);
-  const windRef = refs.get(WG_WIND_MODEL);
-  const waveRef = refs.get(WG_WAVE_MODEL);
-  if (!windRef) throw new Error("溫古魯這個 spot 沒有 GFS 13km 模型");
-
-  const [wind, wave] = await Promise.all([
-    wgForecast(spotId, windRef),
-    waveRef ? wgForecast(spotId, waveRef).catch(() => null) : Promise.resolve(null),
-  ]);
-
-  const out = new Map<number, Partial<WeatherRow>>();
-  const at = (t: number) => {
-    let r = out.get(t);
-    if (!r) out.set(t, (r = {}));
-    return r;
-  };
-
-  wind.hours.forEach((h: number, i: number) => {
-    const r = at(wind.initstamp + h * 3600);
-    const spd = num(wind.WINDSPD?.[i]);
-    const gust = num(wind.GUST?.[i]);
-    r.wind_ms = spd == null ? null : +(spd * KNOT_TO_MS).toFixed(2);
-    r.gust_ms = gust == null ? null : +(gust * KNOT_TO_MS).toFixed(2);
-    r.wind_dir = num(wind.WINDDIR?.[i]);
-    r.temp_c = num(wind.TMPE?.[i]) ?? num(wind.TMP?.[i]);
-    r.cloud_pct = num(wind.TCDC?.[i]);
-    r.precip_mm = num(wind.APCP1?.[i]);
-    r.pressure_hpa = num(wind.SLP?.[i]);
-  });
-
-  if (wave) {
-    wave.hours.forEach((h: number, i: number) => {
-      const r = at(wave.initstamp + h * 3600);
-      r.wave_m = num(wave.HTSGW?.[i]);
-      r.wave_period_s = num(wave.PERPW?.[i]);
-      r.wave_dir = num(wave.DIRPW?.[i]);
-      r.swell_m = num(wave.SWELL1?.[i]);
-    });
-  }
-  return out;
-}
-
 // ---------------- Open-Meteo ----------------
 
 const OM_WEATHER_VARS =
   "temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,precipitation,pressure_msl";
-// 浪用 GFS-Wave 16km，跟溫古魯頂部表格同一個模型；海溫與潮汐 GFS-Wave 沒有，用 Open-Meteo 預設模型
+// 浪用 GFS-Wave 16km；海溫與潮汐 GFS-Wave 沒有，用 Open-Meteo 預設模型
 const OM_WAVE_VARS = "wave_height,wave_period,wave_direction,swell_wave_height";
 const OM_SEA_VARS = "sea_surface_temperature,sea_level_height_msl";
 
@@ -186,7 +91,7 @@ export async function fetchOpenMeteo(spot: Spot, range: OmRange): Promise<Map<nu
   const weatherHost = old ? "https://historical-forecast-api.open-meteo.com" : "https://api.open-meteo.com";
   const marine = "https://marine-api.open-meteo.com/v1/marine";
   const [w, wave, sea] = await Promise.all([
-    // 風、氣溫、雲量用 GFS，跟溫古魯頂部表格同一個模型
+    // 風、氣溫、雲量用 NOAA GFS
     omJson(`${weatherHost}/v1/forecast?${omQuery(spot, OM_WEATHER_VARS, range)}&models=gfs_seamless`),
     omJson(`${marine}?${omQuery(spot, OM_WAVE_VARS, range)}&cell_selection=sea&models=ncep_gfswave016`).then(
       // 太久以前 GFS-Wave 16km 可能沒有資料，改用預設模型
@@ -278,36 +183,15 @@ async function writeRows(db: D1Database, spotId: number, rows: WeatherRow[], mod
 export interface RefreshResult {
   spot: string;
   rows: number;
-  windguru: boolean;
   error?: string;
 }
 
 /** 排程每 20 分鐘呼叫：抓今天起 8 天的預報（含昨天，補排程中斷時漏掉的小時） */
 export async function refreshSpot(db: D1Database, spot: Spot): Promise<RefreshResult> {
   const om = await fetchOpenMeteo(spot, { pastDays: 1, forecastDays: 8 });
-  let wgOk = false;
-  let error: string | undefined;
-  if (spot.wg_spot_id) {
-    try {
-      const wg = await fetchWindguru(spot.wg_spot_id);
-      for (const [t, part] of wg) {
-        if (t % 3600 !== 0) continue;
-        const base = om.get(t) ?? emptyRow(t, "windguru");
-        for (const f of FIELDS) {
-          const v = (part as any)[f];
-          if (v != null) (base as any)[f] = v;
-        }
-        base.source = om.has(t) ? "windguru+open-meteo" : "windguru";
-        om.set(t, base);
-      }
-      wgOk = wg.size > 0;
-    } catch (e) {
-      error = String(e);
-    }
-  }
   const rows = [...om.values()].sort((a, b) => a.time - b.time);
   const n = await writeRows(db, spot.id, rows, "refresh");
-  return { spot: spot.name, rows: n, windguru: wgOk, error };
+  return { spot: spot.name, rows: n };
 }
 
 /** 新增／修改出釣時，若那段時間還沒有天氣資料就補抓（過去的資料只有 Open-Meteo 有） */

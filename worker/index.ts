@@ -605,7 +605,7 @@ async function refreshAll(env: Env) {
       const tide = await refreshTide(env.DB, env.CWA_API_KEY, spot).catch((e) => ({ tide: `失敗：${e}` }));
       out.push({ ...weather, ...tide });
     } catch (e) {
-      out.push({ spot: spot.name, rows: 0, windguru: false, error: String(e) });
+      out.push({ spot: spot.name, rows: 0, error: String(e) });
     }
   }
   console.log("天氣更新", JSON.stringify(out));

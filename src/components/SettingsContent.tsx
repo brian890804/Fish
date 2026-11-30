@@ -83,7 +83,7 @@ function SpotEditor({ spot, spots, onSaved }: { spot?: Spot; spots: Spot[]; onSa
       </Box>
       {own && (
         <>
-          <TextField size="small" label="溫古魯 spot id" value={wg} onChange={(e) => setWg(e.target.value)} helperText="溫古魯網址最後的數字，例如 windguru.cz/733676" slotProps={{ htmlInput: { inputMode: "numeric" } }} />
+          <TextField size="small" label="溫古魯 spot id（選填）" value={wg} onChange={(e) => setWg(e.target.value)} helperText="只用來在今天頁加一個「在溫古魯開啟」的連結；天氣資料一律來自 Open-Meteo" slotProps={{ htmlInput: { inputMode: "numeric" } }} />
         </>
       )}
       {msg && <Alert severity={msg.ok ? "success" : "error"}>{msg.text}</Alert>}
@@ -104,8 +104,8 @@ export default function SettingsContent() {
   const refresh = async () => {
     setRefreshMsg("更新中…");
     try {
-      const r = await post<{ spot: string; rows: number; windguru: boolean; error?: string }[]>("/refresh", {});
-      setRefreshMsg(r.map((x) => `${x.spot}：${x.rows} 筆，${x.windguru ? "溫古魯 OK" : "只有 Open-Meteo"}${x.error ? `（${x.error}）` : ""}`).join("\n"));
+      const r = await post<{ spot: string; rows: number; error?: string }[]>("/refresh", {});
+      setRefreshMsg(r.map((x) => `${x.spot}：${x.rows} 筆${x.error ? `（${x.error}）` : ""}`).join("\n"));
     } catch (e) {
       setRefreshMsg(String(e));
     }
@@ -126,7 +126,7 @@ export default function SettingsContent() {
                       <Typography sx={{ fontWeight: 700 }}>{s.name}</Typography>
                       {s.is_default ? <Chip size="small" label="預設" color="primary" /> : null}
                       <Typography variant="caption" color="text.secondary">
-                        {src ? `天氣：${src.name}` : s.wg_spot_id ? "天氣：自己抓（溫古魯）" : "天氣：自己抓"}
+                        {src ? `天氣：${src.name}` : "天氣：自己抓"}
                       </Typography>
                     </Box>
                   </AccordionSummary>
@@ -146,7 +146,7 @@ export default function SettingsContent() {
         <CardContent sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
           <Typography variant="h6">天氣資料</Typography>
           <Typography variant="body2" color="text.secondary">
-            每 20 分鐘自動抓一次：先抓溫古魯（GFS 13km + GFS-Wave），抓不到的部分用 Open-Meteo 的同一套 NOAA 模型補上；海溫與潮汐來自 Open-Meteo。已經過去的小時不會再被覆蓋。
+            每 20 分鐘自動從 Open-Meteo 抓一次：風用 NOAA GFS、浪用 GFS-Wave，另有海溫與含潮汐的海面高度；滿／乾潮時間來自氣象署。已經過去的小時不會再被覆蓋。（溫古魯會擋雲端主機的連線，所以不再抓）
           </Typography>
           <Button variant="outlined" onClick={refresh}>立即更新</Button>
           {refreshMsg && <Typography variant="body2" sx={{ whiteSpace: "pre-line" }}>{refreshMsg}</Typography>}
