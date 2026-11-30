@@ -176,7 +176,7 @@ Cloudflare Worker「fishing」 ── 提供前端靜態檔（dist/）
 | 前端 | React 19 + MUI 9 + SWR，Vite 打包；900px 以上用電腦版（`src/pc/`），以下用手機版（`src/mobile/`）。手機版整個 App 固定一個螢幕高（`100dvh`），內容區捲動、底部導覽只有圖示並接在內容下面（不用 `position: fixed`，避免 iPhone 頁面短時導覽列被推上去） |
 | 後端 | Cloudflare Worker（`worker/`），同一個 Worker 也提供前端靜態檔 |
 | 資料庫 | Cloudflare D1（SQLite），schema 在 `migrations/` |
-| 照片 | 存在 D1 的 `photos` 表（不用 R2，免綁卡）。上傳前在手機端縮到 1600px（單張上限約 1.5 MB），另外存一張約 360px 的**縮圖**（約 10–30 KB）；清單、表單、排行榜用縮圖，點開放大才載入原圖。舊照片沒有縮圖時，App 打開會在背景自動補 |
+| 照片 | 存在 D1 的 `photos` 表（不用 R2，免綁卡）。上傳前在手機端縮到長邊 1440px、目標每張約 300 KB 以內（太大會再逐步縮小，硬上限 1.5 MB；D1 免費版單一資料庫上限 500 MB），另外存一張約 360px 的**縮圖**（約 10–30 KB）；清單、表單、排行榜用縮圖，點開放大才載入原圖。舊照片沒有縮圖時，App 打開會在背景自動補 |
 | 共用邏輯 | `shared/conditions.ts`：時間換算、月相、潮汐判斷、分析分組、評分，前後端共用 |
 
 ---

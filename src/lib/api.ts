@@ -117,12 +117,17 @@ export function useApi<T>(path: string | null, config?: SWRConfiguration) {
 
 /** 上傳前先在手機上縮圖，省流量也省空間 */
 const MAX_UPLOAD_BYTES = 1_500_000;
+/**
+ * 每張照片的目標大小。照片存在 D1，免費版一個資料庫上限 500MB，
+ * 壓到約 300KB 以內大約能放 1,500 張以上；手機上看跟原圖差不多。
+ */
+const TARGET_BYTES = 300_000;
 
 export async function uploadPhoto(file: File): Promise<string> {
-  // 照片存在 D1（單筆上限約 2MB），太大就逐步縮小
-  let blob = await resizeImage(file, 1600, 0.82);
-  for (const [side, q] of [[1280, 0.75], [1024, 0.7], [800, 0.65]] as const) {
-    if (blob.size <= MAX_UPLOAD_BYTES) break;
+  // 照片存在 D1（單筆上限約 2MB），超過目標大小就逐步縮小
+  let blob = await resizeImage(file, 1440, 0.78);
+  for (const [side, q] of [[1280, 0.72], [1080, 0.68], [960, 0.62]] as const) {
+    if (blob.size <= TARGET_BYTES) break;
     blob = await resizeImage(file, side, q);
   }
   if (blob.size > MAX_UPLOAD_BYTES) throw new ApiError(413, "照片太大，換一張試試");
