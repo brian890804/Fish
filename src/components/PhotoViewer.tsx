@@ -2,17 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { Box, Dialog, IconButton, Typography } from "@mui/material";
 import CloseIcon from "@mui/icons-material/CloseRounded";
 import { photoUrl } from "../lib/api";
-import LazyImage from "./LazyImage";
+import ZoomableImage from "./ZoomableImage";
 
-/** 全螢幕看照片：左右滑動切換，下方顯示第幾張 */
+/** 全螢幕看照片：左右滑動切換，雙指或雙擊放大，下方顯示第幾張 */
 export default function PhotoViewer({ keys, start = 0, onClose }: { keys: string[] | null; start?: number; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(start);
+  const [zoomed, setZoomed] = useState(false);
 
   // 打開時捲到指定的那張
   useEffect(() => {
     if (!keys) return;
     setIndex(start);
+    setZoomed(false);
     requestAnimationFrame(() => {
       const el = ref.current;
       if (el) el.scrollTo({ left: el.clientWidth * start });
@@ -35,11 +37,12 @@ export default function PhotoViewer({ keys, start = 0, onClose }: { keys: string
       <Box
         ref={ref}
         onScroll={onScroll}
-        sx={{ display: "flex", height: "100%", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}
+        sx={{ display: "flex", height: "100%", overflowX: zoomed ? "hidden" : "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}
       >
-        {(keys ?? []).map((k) => (
-          <Box key={k} sx={{ flex: "0 0 100%", height: "100%", display: "grid", placeItems: "center", scrollSnapAlign: "center" }}>
-            <LazyImage src={photoUrl(k)} alt="" fit="contain" sx={{ width: "100%", height: "100%", bgcolor: "transparent" }} />
+        {(keys ?? []).map((k, i) => (
+          <Box key={k} sx={{ flex: "0 0 100%", height: "100%", scrollSnapAlign: "center" }}>
+            {/* 只載入目前這張和左右兩張，省手機記憶體 */}
+            {Math.abs(i - index) <= 1 && <ZoomableImage src={photoUrl(k)} onZoomChange={i === index ? setZoomed : undefined} />}
           </Box>
         ))}
       </Box>
