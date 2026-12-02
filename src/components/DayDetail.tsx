@@ -116,7 +116,7 @@ function CatchRow({ c, trip, onClick, onPhotos }: { c: Catch; trip: Trip; onClic
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
           <Typography sx={{ fontWeight: 700 }}>
-            {hm(c.caught_at)} · {c.species === "fish" ? c.fish_name || "魚" : SPECIES_LABEL[c.species]}
+            {hm(c.caught_at)}{dayjs.unix(c.caught_at).format("YYYY-MM-DD") !== trip.date && "（隔天）"} · {c.species === "fish" ? c.fish_name || "魚" : SPECIES_LABEL[c.species]}
             {c.length_cm != null && ` · ${c.length_cm}cm`}
             {c.weight_g != null && ` · ${c.weight_g}g`}
           </Typography>

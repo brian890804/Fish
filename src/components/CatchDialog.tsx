@@ -94,8 +94,8 @@ export default function CatchDialog({ open, trip, item, onClose, onSaved }: Prop
 
   const caughtAt = () => {
     let t = dayjs(`${trip.date}T${time}`);
-    // 出釣跨過午夜，時間比開始時間早就是隔天
-    if (t.unix() < trip.start_at - 3600 && dayjs.unix(trip.end_at).format("YYYY-MM-DD") !== trip.date) t = t.add(1, "day");
+    // 夜釣過了午夜：時間比出釣開始還早 2 小時以上，就是隔天凌晨（出釣結束時間會自動延長）
+    if (t.unix() < trip.start_at - 2 * 3600) t = t.add(1, "day");
     return t.unix();
   };
 
@@ -219,7 +219,10 @@ export default function CatchDialog({ open, trip, item, onClose, onSaved }: Prop
 
           {species === "fish" && <TextField label="魚名" value={fishName} onChange={(e) => setFishName(e.target.value)} placeholder="例如：黑鯛" />}
 
-          <TextField type="time" label="釣到時間" value={time} onChange={(e) => { setTime(e.target.value); setTimeTouched(true); }} slotProps={{ inputLabel: { shrink: true } }} />
+          <TextField
+            type="time" label="釣到時間" value={time} onChange={(e) => { setTime(e.target.value); setTimeTouched(true); }} slotProps={{ inputLabel: { shrink: true } }}
+            helperText={time && dayjs.unix(caughtAt()).format("YYYY-MM-DD") !== trip.date ? `隔天凌晨（${dayjs.unix(caughtAt()).format("M/D")}）` : undefined}
+          />
           <Box sx={{ display: "flex", gap: 2 }}>
             <TextField
               label={species === "squid" ? "胴長" : "全長"} value={length} onChange={(e) => setLength(e.target.value)} fullWidth
