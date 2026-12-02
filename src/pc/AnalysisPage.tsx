@@ -21,7 +21,7 @@ export default function AnalysisPage({ onOpenDate }: { onOpenDate?: (d: string) 
         </CardContent>
       </Card>
       {a.error && <Alert severity="error">{a.error.message}</Alert>}
-      {a.isLoading || !data ? (
+      {!data ? (
         <Skeleton variant="rounded" height={400} />
       ) : data.trips === 0 ? (
         <Alert severity="info">這段期間沒有出釣紀錄</Alert>

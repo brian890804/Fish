@@ -67,7 +67,7 @@ export default function DashboardPage({ onOpenDate, onGoCalendar }: { onOpenDate
         <Card sx={{ gridColumn: { md: "span 6", lg: "span 4" }, background: "linear-gradient(160deg, rgba(92,200,255,0.12), #111923 55%)" }}>
           <CardContent sx={{ p: 3, height: "100%", display: "flex", flexDirection: "column" }}>
             <Typography variant="overline" color="text.secondary">今日釣獲</Typography>
-            {t.day.isLoading ? (
+            {!t.day.data ? (
               <Skeleton height={80} />
             ) : t.tripCount === 0 ? (
               <Box sx={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", gap: 1 }}>

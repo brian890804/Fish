@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Box, Typography } from "@mui/material";
 import dayjs from "dayjs";
 import { TEXT } from "../theme";
@@ -5,7 +6,7 @@ import { TEXT } from "../theme";
 type Evt = { time: number; type: "high" | "low"; height_cm?: number | null };
 
 /** 潮汐曲線：相鄰的滿潮、乾潮之間用餘弦曲線連起來；標出滿潮、乾潮的時間 */
-export default function TideCurve({ events, from, to, height = 84, label }: { events: Evt[]; from: number; to: number; height?: number; label?: string }) {
+function TideCurve({ events, from, to, height = 84, label }: { events: Evt[]; from: number; to: number; height?: number; label?: string }) {
   const evs = events.filter((e) => e.height_cm != null).sort((a, b) => a.time - b.time);
   const inRange = evs.filter((e) => e.time >= from - 12 * 3600 && e.time <= to + 12 * 3600);
   if (inRange.length < 2 || to <= from) return null;
@@ -63,3 +64,6 @@ export default function TideCurve({ events, from, to, height = 84, label }: { ev
     </Box>
   );
 }
+
+// 打開表單等不相關的更新時不用重算
+export default memo(TideCurve);

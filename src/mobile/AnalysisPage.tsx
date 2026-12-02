@@ -17,7 +17,7 @@ export default function AnalysisPage({ onOpenDate }: { onOpenDate?: (d: string) 
       <RecordsCard onOpenDate={onOpenDate} species={a.species} />
       <AnalysisFilters a={a} />
       {a.error && <Alert severity="error">{a.error.message}</Alert>}
-      {a.isLoading || !data ? (
+      {!data ? (
         <Skeleton variant="rounded" height={300} />
       ) : data.trips === 0 ? (
         <Alert severity="info">這段期間沒有出釣紀錄</Alert>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton,
-  InputAdornment, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  InputAdornment, Skeleton, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from "@mui/material";
 import PhotoIcon from "@mui/icons-material/AddAPhotoRounded";
 import CloseIcon from "@mui/icons-material/CloseRounded";
@@ -269,8 +269,12 @@ export default function CatchDialog({ open, trip, item, onClose, onSaved }: Prop
                 </Box>
               ))}
               {Array.from({ length: uploadingCount }, (_, i) => (
-                <Box key={`up-${i}`} sx={{ aspectRatio: "1", borderRadius: 2, display: "grid", placeItems: "center", bgcolor: "rgba(148,163,184,0.1)" }}>
-                  <CircularProgress size={22} />
+                // 上傳中：骨架閃光背景＋小轉圈，其他欄位和按鈕照樣可以操作
+                <Box key={`up-${i}`} sx={{ position: "relative", aspectRatio: "1", borderRadius: 2, overflow: "hidden" }}>
+                  <Skeleton variant="rectangular" animation="wave" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", bgcolor: "rgba(148,163,184,0.12)" }} />
+                  <Box sx={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}>
+                    <CircularProgress size={20} />
+                  </Box>
                 </Box>
               ))}
             </Box>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Box, Button, Card, CardContent, IconButton, Typography, Chip, Divider, Skeleton, Alert } from "@mui/material";
 import EditIcon from "@mui/icons-material/EditRounded";
 import DeleteIcon from "@mui/icons-material/DeleteOutlineRounded";
@@ -75,7 +75,8 @@ function MiniRing({ value, unit, label, ratio, color }: { value: React.ReactNode
 }
 
 /** 這趟的天氣與海況：一排小圓環，不寫長句 */
-function TripConditions({ trip }: { trip: Trip }) {
+// 打開釣獲表單時不用重算這趟的天氣小圓環
+const TripConditions = memo(function TripConditions({ trip }: { trip: Trip }) {
   const inTrip = trip.weather.filter((w) => w.time >= hourFloor(trip.start_at) && w.time < trip.end_at);
   if (inTrip.length === 0) return <Typography variant="caption" color="text.secondary">還沒有這段時間的天氣資料</Typography>;
   const mid = trip.weather.find((w) => w.time === hourFloor((trip.start_at + trip.end_at) / 2)) ?? inTrip[0];
@@ -105,7 +106,7 @@ function TripConditions({ trip }: { trip: Trip }) {
       <MiniRing value={fmt1(rain)} unit="mm" ratio={rain / 10} color="#60a5fa" label="雨" />
     </Box>
   );
-}
+});
 
 function CatchRow({ c, trip, onClick, onPhotos }: { c: Catch; trip: Trip; onClick: () => void; onPhotos: (keys: string[]) => void }) {
   const w = conditionsAt(c.caught_at, trip.weather, trip.tide_events ?? []);

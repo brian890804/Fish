@@ -49,7 +49,7 @@ export default function TodayPage({ onOpenDate }: { onOpenDate: (d: string) => v
         <CardContent sx={{ display: "flex", alignItems: "center", gap: 2 }}>
           <Box sx={{ flex: 1 }}>
             <Typography sx={{ fontSize: 12, color: TEXT.secondary, fontWeight: 700, mb: 0.5 }}>今日釣獲</Typography>
-            {t.day.isLoading ? (
+            {!t.day.data ? (
               <Skeleton width={120} height={40} />
             ) : t.tripCount === 0 ? (
               <Typography sx={{ fontSize: 16, fontWeight: 700, color: TEXT.secondary }}>今天還沒出釣</Typography>

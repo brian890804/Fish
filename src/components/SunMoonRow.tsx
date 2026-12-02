@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Box, Typography } from "@mui/material";
 import SunIcon from "@mui/icons-material/WbSunnyRounded";
 import MoonIcon from "@mui/icons-material/NightsStayRounded";
@@ -6,7 +7,7 @@ import { getTimes, getMoonTimes } from "suncalc";
 import { TEXT, SURFACE } from "../theme";
 
 /** 日出、日落、月升、月落（依釣點座標與日期計算，不用 API） */
-export default function SunMoonRow({ lat, lon, date }: { lat: number; lon: number; date: string }) {
+function SunMoonRow({ lat, lon, date }: { lat: number; lon: number; date: string }) {
   const d = new Date(`${date}T12:00:00+08:00`);
   const sun = getTimes(d, lat, lon);
   const moon = getMoonTimes(d, lat, lon, false);
@@ -31,3 +32,6 @@ export default function SunMoonRow({ lat, lon, date }: { lat: number; lon: numbe
     </Box>
   );
 }
+
+// 打開表單等不相關的更新時不用重算
+export default memo(SunMoonRow);

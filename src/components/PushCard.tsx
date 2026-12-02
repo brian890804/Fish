@@ -105,7 +105,7 @@ export default function PushCard() {
             </>
           ) : (
             <Typography sx={{ fontSize: 13, color: TEXT.secondary }}>
-              {preview.isLoading ? "計算中…" : `接下來 24 小時（到 ${dayjs().add(1, "day").format("M/D HH:mm")}）沒有適合的時段，不會通知。`}
+              {preview.data === undefined ? "計算中…" : `接下來 24 小時（到 ${dayjs().add(1, "day").format("M/D HH:mm")}）沒有適合的時段，不會通知。`}
             </Typography>
           )}
         </Box>
