@@ -14,7 +14,7 @@
     <link rel="apple-touch-startup-image" href="/splash/iphone-828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
     <link rel="apple-touch-startup-image" href="/splash/iphone-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
     <link rel="apple-touch-startup-image" href="/splash/iphone-1242x2208.png" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="釣況" />
     <!-- 狀態列用不透明的黑色：PWA 開啟時頂端不會出現白條 -->
@@ -27,10 +27,15 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" />
     <style>
       html, body, #root { margin: 0; height: 100%; }
-      /* 關閉雙擊放大：App 內的點兩下不會把整個畫面放大 */
-      html, body, #root, * { touch-action: manipulation; }
+      /* 整個網頁不能雙指放大、也不能點兩下放大（看大圖的照片有自己的放大功能） */
+      html, body, #root, * { touch-action: pan-x pan-y; }
       body { background: #0a0f16; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
     </style>
+    <script>
+      // iPhone Safari 不一定理會上面的設定，再用程式擋一次雙指縮放（照片放大是自己用程式做的，不受影響）
+      document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+      document.addEventListener("touchmove", function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    </script>
   </head>
   <body>
     <!-- 開場畫面：每次打開都顯示。全黑背景＋APP 圖示呼吸燈，App 準備好後淡出 -->
