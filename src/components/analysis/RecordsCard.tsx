@@ -104,17 +104,26 @@ export default function RecordsCard({ onOpenDate, species = "squid" }: { onOpenD
           <Box>
             <Typography sx={{ fontSize: 13, fontWeight: 800, mb: 0.5 }}>每月趨勢</Typography>
             <Typography sx={{ fontSize: 12, color: TEXT.secondary, mb: 1.5 }}>
-              紫色是平均胴長、淺色是最大隻、下方是釣到幾隻／出釣幾次，可以看出幾月開始出大隻。
+              紫色柱子裡的數字是平均胴長、淺色柱子上方的數字是最大隻（cm），下方是釣到幾隻／出釣幾次，可以看出幾月開始出大隻。
             </Typography>
             <Box sx={{ display: "flex", gap: 1, alignItems: "flex-end", overflowX: "auto", pb: 0.5 }}>
               {months.map((m) => (
                 <Box key={m.month} sx={{ minWidth: 40, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 0.5 }}>
-                  <Typography sx={{ fontSize: 11, fontWeight: 800 }}>{m.avg_cm ?? "-"}</Typography>
-                  <Box sx={{ position: "relative", width: 22, height: 110, display: "flex", alignItems: "flex-end" }}>
+                  {/* 柱子：淺色是最大隻（數字標在柱子上方），紫色是平均（數字標在紫色柱子裡） */}
+                  <Box sx={{ position: "relative", width: 28, height: 128 }}>
+                    {m.max_cm != null && (
+                      <Typography sx={{ position: "absolute", left: -8, right: -8, textAlign: "center", bottom: `${(m.max_cm / maxCm) * 110 + 2}px`, fontSize: 11, fontWeight: 800, color: "#c4b5fd", lineHeight: 1.2 }}>
+                        {m.max_cm}
+                      </Typography>
+                    )}
                     {/* 最大隻 */}
-                    <Box sx={{ position: "absolute", bottom: 0, left: 0, right: 0, height: `${((m.max_cm ?? 0) / maxCm) * 100}%`, bgcolor: "rgba(167,139,250,0.25)", borderRadius: 1 }} />
+                    <Box sx={{ position: "absolute", bottom: 0, left: 0, right: 0, height: `${((m.max_cm ?? 0) / maxCm) * 110}px`, bgcolor: "rgba(167,139,250,0.25)", borderRadius: 1 }} />
                     {/* 平均 */}
-                    <Box sx={{ position: "relative", width: "100%", height: `${((m.avg_cm ?? 0) / maxCm) * 100}%`, bgcolor: "#a78bfa", borderRadius: 1 }} />
+                    <Box sx={{ position: "absolute", bottom: 0, left: 0, right: 0, height: `${((m.avg_cm ?? 0) / maxCm) * 110}px`, bgcolor: "#a78bfa", borderRadius: 1, display: "flex", justifyContent: "center", pt: 0.25 }}>
+                      {m.avg_cm != null && (m.avg_cm / maxCm) * 110 >= 16 && (
+                        <Typography sx={{ fontSize: 10, fontWeight: 800, color: "#1e1442", lineHeight: 1.2 }}>{m.avg_cm}</Typography>
+                      )}
+                    </Box>
                   </Box>
                   <Box sx={{ width: 22, height: 4, borderRadius: 1, bgcolor: `rgba(92,200,255,${0.2 + (m.catches / maxCount) * 0.8})` }} />
                   <Typography sx={{ fontSize: 10.5, color: TEXT.secondary, whiteSpace: "nowrap" }}>{m.catches}／{m.trips}</Typography>
