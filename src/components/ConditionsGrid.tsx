@@ -97,7 +97,7 @@ export default function ConditionsGrid({ now, best = [], historyHours = 0, secon
                 0–100 分，<b>50 分是普通</b>，越高越適合出釣。
               </Typography>
               <Typography sx={{ fontSize: 12.5, lineHeight: 1.6 }}>
-                目前 <b>{Math.round((1 - personalWeight(historyHours)) * 100)}%</b> 依一般經驗：風浪在建議區間內、傍晚到前半夜、漲潮或滿潮前後、沒有大雨、海溫夠高會加分。
+                目前 <b>{Math.round((1 - personalWeight(historyHours)) * 100)}%</b> 依一般經驗：陣風 5 級以下、日出日落前後與前半夜、漲潮後段到剛轉退、前兩天沒下大雨會加分；正滿潮／正乾潮、退潮後段、前兩天大雨會扣分。
               </Typography>
               <Typography sx={{ fontSize: 12.5, lineHeight: 1.6 }}>
                 <b>{Math.round(personalWeight(historyHours) * 100)}%</b> 依你的 {historyHours} 小時出釣紀錄：比對你過去在什麼條件下釣得比較好。紀錄越多，越以你自己的紀錄為主。

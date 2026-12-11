@@ -8,6 +8,7 @@ import {
   blendedScore,
   tideState,
   tideFromEvents,
+  tideSegment,
   type TideEvent,
   type FactorStat,
   type HourConditions,
@@ -51,7 +52,24 @@ export function conditionsFor(time: number, byTime: Map<number, WRow>, tides: Ti
       tideFromEvents(time + 1800, tides) ??
       tideState(byTime.get(time - 3600)?.sea_level_m, w.sea_level_m, byTime.get(time + 3600)?.sea_level_m),
     moon: moonAt(time + 1800).illumination,
+    gust_ms: w.gust_ms,
+    rain48_mm: rain48(time, byTime),
+    tide_seg: tideSegment(time + 1800, tides),
   };
+}
+
+/** 前 48 小時累積雨量（含這個小時）；缺超過 6 小時的資料就當作不知道 */
+const RAIN_WINDOW_H = 48;
+function rain48(time: number, byTime: Map<number, WRow>): number | null {
+  let sum = 0;
+  let missing = 0;
+  for (let i = 0; i < RAIN_WINDOW_H; i++) {
+    const p = byTime.get(time - i * 3600)?.precip_mm;
+    if (p == null) {
+      if (++missing > 6) return null;
+    } else sum += p;
+  }
+  return +sum.toFixed(1);
 }
 
 async function weatherMap(db: D1Database, spotId: number | null, from: number, to: number) {
@@ -122,9 +140,11 @@ export async function analyze(
 
   const counted = catches.filter((c) => opts.species === "all" || c.species === opts.species);
   const minT = Math.min(...trips.map((t) => t.start_at)) - 7200;
+  // 天氣多抓前 48 小時，才能算前兩天的累積雨量
+  const weatherFrom = minT - RAIN_WINDOW_H * 3600;
   const maxT = Math.max(...trips.map((t) => t.end_at)) + 7200;
   const wsids = [...new Set(trips.map((t) => t.wsid))];
-  const weather = await weatherMap(db, wsids.length === 1 ? wsids[0] : null, minT, maxT);
+  const weather = await weatherMap(db, wsids.length === 1 ? wsids[0] : null, weatherFrom, maxT);
   const tideMap = await loadTideEvents(db, wsids, minT, maxT);
 
   // 每個條件分組累計：釣了幾小時、釣到幾隻
@@ -221,7 +241,7 @@ export async function analyze(
 
 /** 未來 N 天逐小時預報，附上月相、潮汐與依歷史資料算出的分數 */
 export async function forecast(db: D1Database, spotId: number, fromT: number, toT: number, history: AnalysisResult, fishHistory?: AnalysisResult) {
-  const weather = (await weatherMap(db, spotId, fromT - 3600, toT + 3600)).get(spotId) ?? new Map();
+  const weather = (await weatherMap(db, spotId, fromT - RAIN_WINDOW_H * 3600, toT + 3600)).get(spotId) ?? new Map();
   const tides = (await loadTideEvents(db, [spotId], fromT, toT)).get(spotId) ?? [];
   const hours = [];
   for (let t = fromT; t <= toT; t += 3600) {
