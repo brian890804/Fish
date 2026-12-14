@@ -4,7 +4,7 @@ import {
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMoreRounded";
 import MyLocationIcon from "@mui/icons-material/MyLocationRounded";
-import { getPosition, hasOwnLocation } from "../lib/geo";
+import { getPosition } from "../lib/geo";
 import { post, put, logout } from "../lib/api";
 import { useSpots } from "../hooks/useSpots";
 import type { Spot } from "../lib/types";
@@ -38,9 +38,11 @@ function SpotEditor({ spot, spots, onSaved }: { spot?: Spot; spots: Spot[]; onSa
   };
 
   const save = async () => {
+    // 已經建立的釣點不再改座標（天氣、日出日落、定位選釣點都依建立時的座標）
+    const coords = !spot && lat && lon ? { lat: Number(lat), lon: Number(lon) } : {};
     const payload = own
-      ? { name, weather_spot_id: null, lat: Number(lat), lon: Number(lon), wg_spot_id: wg ? Number(wg) : null }
-      : { name, weather_spot_id: Number(source), ...(lat && lon ? { lat: Number(lat), lon: Number(lon) } : {}) };
+      ? { name, weather_spot_id: null, ...coords, wg_spot_id: wg ? Number(wg) : null }
+      : { name, weather_spot_id: Number(source), ...coords };
     try {
       if (spot) await put(`/spots/${spot.id}`, payload);
       else await post("/spots", payload);
@@ -65,22 +67,23 @@ function SpotEditor({ spot, spots, onSaved }: { spot?: Spot; spots: Spot[]; onSa
         ))}
         <MenuItem value={OWN}>自己抓天氣</MenuItem>
       </TextField>
-      {/* 位置：自己抓天氣時是抓天氣的座標；也用在「新增今天的出釣時，依定位自動選最近的釣點」（2 公里內） */}
-      <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
-        <TextField size="small" label="緯度" value={lat} onChange={(e) => setLat(e.target.value)} slotProps={{ htmlInput: { inputMode: "decimal" } }} />
-        <TextField size="small" label="經度" value={lon} onChange={(e) => setLon(e.target.value)} slotProps={{ htmlInput: { inputMode: "decimal" } }} />
-      </Box>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: -0.5 }}>
-        <Button size="small" variant="outlined" startIcon={locating ? <CircularProgress size={14} /> : <MyLocationIcon />} disabled={locating} onClick={useHere} sx={{ whiteSpace: "nowrap", flexShrink: 0 }}>
-          用目前位置
-        </Button>
-        <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
-          {locMsg ||
-            (spot && !hasOwnLocation(spot, spots)
-              ? "這個釣點還沒有自己的座標（目前沿用天氣來源的），新增出釣時不會依定位自動選到它"
-              : "新增今天的出釣時，人在這個座標 2 公里內會自動選這個釣點")}
-        </Typography>
-      </Box>
+      {/* 位置只在新增釣點時填：自己抓天氣時是抓天氣的座標；也用在「新增今天的出釣時，依定位自動選最近的釣點」（2 公里內） */}
+      {!spot && (
+        <>
+          <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+            <TextField size="small" label="緯度" value={lat} onChange={(e) => setLat(e.target.value)} slotProps={{ htmlInput: { inputMode: "decimal" } }} />
+            <TextField size="small" label="經度" value={lon} onChange={(e) => setLon(e.target.value)} slotProps={{ htmlInput: { inputMode: "decimal" } }} />
+          </Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: -0.5 }}>
+            <Button size="small" variant="outlined" startIcon={locating ? <CircularProgress size={14} /> : <MyLocationIcon />} disabled={locating} onClick={useHere} sx={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+              用目前位置
+            </Button>
+            <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+              {locMsg || "新增今天的出釣時，人在這個座標 2 公里內會自動選這個釣點；建立後就不能再改"}
+            </Typography>
+          </Box>
+        </>
+      )}
       {own && (
         <>
           <TextField size="small" label="溫古魯 spot id（選填）" value={wg} onChange={(e) => setWg(e.target.value)} helperText="只用來在今天頁加一個「在溫古魯開啟」的連結；天氣資料一律來自 Open-Meteo" slotProps={{ htmlInput: { inputMode: "numeric" } }} />
@@ -88,7 +91,7 @@ function SpotEditor({ spot, spots, onSaved }: { spot?: Spot; spots: Spot[]; onSa
       )}
       {msg && <Alert severity={msg.ok ? "success" : "error"}>{msg.text}</Alert>}
       <Box sx={{ display: "flex", gap: 1 }}>
-        <Button variant="contained" onClick={save} disabled={!name.trim() || (own && (!lat || !lon))}>{spot ? "儲存" : "新增釣點"}</Button>
+        <Button variant="contained" onClick={save} disabled={!name.trim() || (!spot && own && (!lat || !lon))}>{spot ? "儲存" : "新增釣點"}</Button>
         {spot && !spot.is_default && (
           <Button onClick={async () => { await put(`/spots/${spot.id}`, { is_default: 1 }); onSaved(); }}>設為預設</Button>
         )}

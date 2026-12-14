@@ -308,7 +308,8 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
       if (users?.n) throw new HttpError(400, "其他釣點正在使用這裡的天氣，不能改成共用");
     }
     // 只更新有傳進來的欄位
-    const cols = ["name", "lat", "lon", "wg_spot_id", "weather_spot_id", "sort_order", "is_default"] as const;
+    // 座標建立後就不能改（天氣、日出日落、定位選釣點都依它）
+    const cols = ["name", "wg_spot_id", "weather_spot_id", "sort_order", "is_default"] as const;
     const sets = cols.filter((c) => c in s);
     if (sets.length === 0) throw new HttpError(400, "沒有要更新的欄位");
     if (s.is_default) await env.DB.prepare("UPDATE spots SET is_default = 0").run();
