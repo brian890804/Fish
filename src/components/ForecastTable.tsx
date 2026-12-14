@@ -1,3 +1,4 @@
+import { memo, useDeferredValue } from "react";
 import { Box, Typography } from "@mui/material";
 import InfoIcon from "@mui/icons-material/InfoOutlined";
 import dayjs from "dayjs";
@@ -114,10 +115,10 @@ const ROWS: Row[] = [
       if (!e) return null;
       const color = e.type === "high" ? "#67e8f9" : "#cbd5e1";
       return (
-        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px", lineHeight: 1 }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, lineHeight: 1 }}>
           <span style={{ fontSize: 11, fontWeight: 900, color }}>{e.type === "high" ? "滿" : "乾"}</span>
           <span style={{ fontSize: 10, fontWeight: 700, color: TEXT.primary }}>{dayjs.unix(e.time).format("HH:mm")}</span>
-        </Box>
+        </div>
       );
     },
     bg: (h, c) => (eventIn(c) ? undefined : h.tide === "rising" ? "rgba(34,211,238,0.16)" : h.tide === "falling" ? "rgba(148,163,184,0.12)" : undefined),
@@ -173,7 +174,7 @@ function ScoreLegend() {
 const LABEL_W = 56;
 const HEAD_H = 52;
 
-function ForecastTableInner({
+const ForecastTableInner = memo(function ForecastTableInner({
   hours, tideEvents = [], step = 2, cellWidth = 42, rowHeight = 32,
 }: { hours: ForecastHour[]; tideEvents?: TideEvt[]; step?: number; cellWidth?: number; rowHeight?: number }) {
   const nowHour = dayjs().startOf("hour").unix();
@@ -184,10 +185,11 @@ function ForecastTableInner({
   // 沒有評分（還沒有紀錄或天氣）的列不顯示；評分是哪一種物種由上面的切換決定
   const rows = cols.some((h) => h.score != null) ? ROWS : ROWS.filter((r) => r.key !== "score");
 
-  const cell = {
+  // 格子用一般的 div + style（不用 MUI 的 sx）：一週逐時有上千格，每格都經過 sx 樣式計算，切換時整頁會卡住
+  const cell: React.CSSProperties = {
     width: cellWidth, minWidth: cellWidth, height: rowHeight, display: "flex", alignItems: "center", justifyContent: "center",
-    fontSize: 13.5, fontWeight: 700, boxShadow: `inset -1px 0 0 ${SURFACE.base}`,
-  } as const;
+    fontSize: 13.5, fontWeight: 700, boxShadow: `inset -1px 0 0 ${SURFACE.base}`, boxSizing: "border-box",
+  };
   // 沒有底色的列交錯淡淡的條紋，比較好對齊
   const zebra = (i: number) => (i % 2 === 1 ? "rgba(148,163,184,0.05)" : "transparent");
 
@@ -217,18 +219,18 @@ function ForecastTableInner({
         const isPast = h.time + step * 3600 <= nowHour;
         const ctx: Ctx = { from: h.time, to: h.time + step * 3600, newDay, tideEvents };
         return (
-          <Box
+          <div
             key={h.time}
-            sx={{
+            style={{
               position: "relative",
               // 已經過去的時段變淡
               opacity: isPast ? 0.5 : 1,
               borderLeft: newDay && ci > 0 ? `2px solid ${SURFACE.hairlineStrong}` : undefined,
-              // 目前時段加外框
-              "&::after": isNow ? { content: '""', position: "absolute", inset: 0, border: "2px solid", borderColor: "primary.main", borderRadius: 1, pointerEvents: "none" } : undefined,
             }}
           >
-            <Box sx={{ ...cell, height: HEAD_H, flexDirection: "column", lineHeight: 1.15, bgcolor: SURFACE.raised, boxShadow: "none" }}>
+            {/* 目前時段加外框 */}
+            {isNow && <Box sx={{ position: "absolute", inset: 0, border: "2px solid", borderColor: "primary.main", borderRadius: 1, pointerEvents: "none", zIndex: 1 }} />}
+            <div style={{ ...cell, height: HEAD_H, flexDirection: "column", lineHeight: 1.15, background: SURFACE.raised, boxShadow: "none" }}>
               {/* 每天第一格顯示日期，例如 11/24；底下一律顯示小時，例如 14h */}
               {/* 日期與星期分兩行，星期用括號，例如 (二)，欄寬窄也不會被切掉 */}
               <span style={{ fontWeight: 800, fontSize: 11, letterSpacing: "-0.02em", whiteSpace: "nowrap", color: newDay ? "#5cc8ff" : "transparent" }}>
@@ -238,30 +240,35 @@ function ForecastTableInner({
                 {newDay ? `(${d.format("dd")})` : "·"}
               </span>
               <span style={{ fontSize: 13, fontWeight: 800, color: isNow ? "#5cc8ff" : TEXT.primary }}>{d.format("HH")}h</span>
-            </Box>
+            </div>
             {rows.map((r, ri) => {
               const bg = r.bg?.(h, ctx);
               const solid = !!bg && bg.startsWith("#");
               return (
-                <Box key={r.key} sx={{ ...cell, height: r.tall ? rowHeight + 8 : rowHeight, bgcolor: bg && bg !== "transparent" ? bg : zebra(ri), color: solid ? textOn(bg!) : TEXT.primary }}>
+                <div key={r.key} style={{ ...cell, height: r.tall ? rowHeight + 8 : rowHeight, background: bg && bg !== "transparent" ? bg : zebra(ri), color: solid ? textOn(bg!) : TEXT.primary }}>
                   {r.render(h, ctx)}
-                </Box>
+                </div>
               );
             })}
-          </Box>
+          </div>
         );
       })}
     </Box>
   );
-}
+});
 
-export default function ForecastTable(props: {
+/** memo：開關對話框、切換其他狀態時，資料沒變就不重畫整張表 */
+export default memo(function ForecastTable(props: {
   hours: ForecastHour[]; tideEvents?: TideEvt[]; step?: number; cellWidth?: number; rowHeight?: number;
 }) {
+  // 切換軟絲／魚、1h/2h/3h 時，按鈕先馬上反應，表格在背景重畫（可被中斷，不會整頁卡住）
+  const hours = useDeferredValue(props.hours);
+  const step = useDeferredValue(props.step);
+  const tideEvents = useDeferredValue(props.tideEvents);
   return (
     <Box>
       <ScoreLegend />
-      <ForecastTableInner {...props} />
+      <ForecastTableInner hours={hours} tideEvents={tideEvents} step={step} cellWidth={props.cellWidth} rowHeight={props.rowHeight} />
     </Box>
   );
-}
+});

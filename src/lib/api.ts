@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import useSWR, { type SWRConfiguration } from "swr";
 
 export class ApiError extends Error {
@@ -109,8 +110,10 @@ export const del = (path: string) => api(path, { method: "DELETE" });
 
 export function useApi<T>(path: string | null, config?: SWRConfiguration) {
   // 打開 App 時先用上次的資料顯示（不會先空白），拿到新資料再更新
+  // useMemo：不要每次重畫都重新讀 localStorage、解析 JSON（也讓資料物件保持同一個，memo 的元件才不會重畫）
+  const fallbackData = useMemo(() => (path ? cachedValue<T>(path) : undefined), [path]);
   return useSWR<T>(path, (p: string) => api<T>(p), {
-    fallbackData: path ? cachedValue<T>(path) : undefined,
+    fallbackData,
     ...config,
   });
 }

@@ -26,9 +26,9 @@ const C = {
 
 const one = (v: number | null | undefined) => (v == null ? "-" : +v.toFixed(1));
 
-/** 從使用者的所有軟絲紀錄，找出每個條件表現最好的區間 */
-function useBestBuckets() {
-  const { data } = useApi<Analysis>("/analysis?species=squid");
+/** 從使用者的所有紀錄（軟絲或魚），找出每個條件表現最好的區間 */
+function useBestBuckets(species: "squid" | "fish") {
+  const { data } = useApi<Analysis>(`/analysis?species=${species}`);
   const best = new Map<string, string>();
   for (const f of data?.factors ?? []) {
     const b = [...f.buckets].filter((x) => x.hours >= 2 && x.score != null).sort((a, z) => z.score! - a.score!)[0];
@@ -49,6 +49,7 @@ interface Props {
   best?: ForecastHour[];
   /** 累積的出釣時數（少於 5 小時還不會評分） */
   historyHours?: number;
+  species?: "squid" | "fish";
   /** 次要指標一排幾個：手機 3、電腦 6 */
   secondaryColumns?: number;
   primarySize?: number;
@@ -56,8 +57,8 @@ interface Props {
 }
 
 /** 現在條件：一句話結論 → 決定能不能出門的風、陣風、浪 → 其他參考指標 */
-export default function ConditionsGrid({ now, best = [], historyHours = 0, secondaryColumns = 3, primarySize = 92, secondarySize = 62 }: Props) {
-  const bestBuckets = useBestBuckets();
+export default function ConditionsGrid({ now, best = [], historyHours = 0, species = "squid", secondaryColumns = 3, primarySize = 92, secondarySize = 62 }: Props) {
+  const bestBuckets = useBestBuckets(species);
   if (!now) return <Skeleton variant="rounded" height={420} sx={{ borderRadius: 4 }} />;
 
   const windKn = kn(now.wind_ms);
@@ -97,7 +98,9 @@ export default function ConditionsGrid({ now, best = [], historyHours = 0, secon
                 0–100 分，<b>50 分是普通</b>，越高越適合出釣。
               </Typography>
               <Typography sx={{ fontSize: 12.5, lineHeight: 1.6 }}>
-                目前 <b>{Math.round((1 - personalWeight(historyHours)) * 100)}%</b> 依一般經驗：陣風 5 級以下、日出日落前後與前半夜、漲潮後段到剛轉退、前兩天沒下大雨會加分；正滿潮／正乾潮、退潮後段、前兩天大雨會扣分。
+                目前 <b>{Math.round((1 - personalWeight(historyHours)) * 100)}%</b> 依一般經驗：{species === "fish"
+                  ? "清晨到上午最好，風浪適中會加分；陣風與前兩天雨量的影響比軟絲小。"
+                  : "陣風 5 級以下、日出日落前後與前半夜、漲潮後段到剛轉退、前兩天沒下大雨會加分；正滿潮／正乾潮、退潮後段、前兩天大雨會扣分。"}
               </Typography>
               <Typography sx={{ fontSize: 12.5, lineHeight: 1.6 }}>
                 <b>{Math.round(personalWeight(historyHours) * 100)}%</b> 依你的 {historyHours} 小時出釣紀錄：比對你過去在什麼條件下釣得比較好。紀錄越多，越以你自己的紀錄為主。

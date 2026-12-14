@@ -85,7 +85,7 @@ export default function TodayPage({ onOpenDate }: { onOpenDate: (d: string) => v
       {t.fc.error && <Alert severity="error">{String(t.fc.error.message)}</Alert>}
       <Card>
         <CardContent>
-          <ConditionsGrid now={t.now} best={t.best} historyHours={t.fc.data?.historyHours ?? 0} />
+          <ConditionsGrid now={t.now} best={t.best} historyHours={t.historyHours} species={t.species} />
         </CardContent>
       </Card>
 

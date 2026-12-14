@@ -59,6 +59,10 @@ async function weatherSpotOf(env: Env, spot: Spot): Promise<Spot> {
   return spot.weather_spot_id ? getSpot(env, spot.weather_spot_id) : spot;
 }
 
+const validCoords = (lat: unknown, lon: unknown) =>
+  typeof lat === "number" && typeof lon === "number" && Number.isFinite(lat) && Number.isFinite(lon) &&
+  Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+
 interface TripInput {
   spot_id?: number;
   start_at: number;
@@ -99,6 +103,10 @@ function validateCatch(c: CatchInput) {
   if (c.species !== "squid" && c.species !== "fish") throw new HttpError(400, "種類只能是軟絲或魚");
   if (c.egi_color != null && !isEgiColor(c.egi_color)) throw new HttpError(400, "木蝦顏色不正確");
   if (c.water_color != null && !WATER_COLORS.includes(c.water_color as (typeof WATER_COLORS)[number])) throw new HttpError(400, "水色不正確");
+  // 長度、重量要是正數（字串或負數會讓排行與平均失真）
+  const positive = (v: unknown, max: number) => v == null || (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max);
+  if (!positive(c.length_cm, 500)) throw new HttpError(400, "長度要是大於 0 的數字");
+  if (!positive(c.weight_g, 100000)) throw new HttpError(400, "重量要是大於 0 的數字");
 }
 
 const MAX_PHOTOS = 6;
@@ -132,9 +140,24 @@ const toCatch = <T extends { photo_key?: string | null; photo_keys?: string | nu
 
 /** 釣獲時間落在出釣時段外時，把出釣時段撐開，分析才算得到 */
 async function stretchTrip(env: Env, tripId: number, t: number) {
-  await env.DB.prepare(
-    "UPDATE trips SET start_at = MIN(start_at, ?), end_at = MAX(end_at, ?) WHERE id = ?",
-  ).bind(t, t + 60, tripId).run();
+  const trip = await env.DB.prepare("SELECT start_at, end_at FROM trips WHERE id = ?").bind(tripId).first<{ start_at: number; end_at: number }>();
+  if (!trip) return;
+  const start = Math.min(trip.start_at, t);
+  const end = Math.max(trip.end_at, t + 60);
+  if (start === trip.start_at && end === trip.end_at) return;
+  // 往前撐到前一天時，歸屬日期也要跟著改（整趟記在開始那天）
+  await env.DB.prepare("UPDATE trips SET start_at = ?, end_at = ?, date = ? WHERE id = ?")
+    .bind(start, end, twDate(start), tripId).run();
+}
+
+/** 編輯出釣時，新的時段要包含這趟所有釣獲，不然釣獲會落在出釣外面、分析失真 */
+async function assertCoversCatches(db: D1Database, tripId: number, start: number, end: number) {
+  const r = await db.prepare("SELECT MIN(caught_at) AS first, MAX(caught_at) AS last FROM catches WHERE trip_id = ?")
+    .bind(tripId).first<{ first: number | null; last: number | null }>();
+  if (r?.first == null || r.last == null) return;
+  if (r.first < start || r.last >= end) {
+    throw new HttpError(400, `這趟有釣獲在 ${hhmm(r.first)}${r.first === r.last ? "" : ` – ${hhmm(r.last)}`}，出釣時段要包含所有釣獲的時間。`);
+  }
 }
 
 /** 出釣是不是這個帳號的 */
@@ -281,15 +304,12 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
   if (path === "/spots" && method === "POST") {
     const s = await body<Partial<Spot>>(req);
     if (!s.name?.trim()) throw new HttpError(400, "請填釣點名稱");
-    let { lat, lon } = s;
+    const { lat, lon } = s;
+    // 座標建立後就不能改，所以一律要填（共用天氣的釣點也要，定位自動選釣點靠它）
+    if (!validCoords(lat, lon)) throw new HttpError(400, "請填釣點的經緯度（可以按「用目前位置」）");
     if (s.weather_spot_id) {
-      // 共用天氣的釣點，沒填座標就沿用天氣來源的座標
       const w = await getSpot(env, s.weather_spot_id);
       if (w.weather_spot_id) throw new HttpError(400, "天氣來源要選自己抓天氣的釣點");
-      lat = Number.isFinite(lat) ? lat : w.lat;
-      lon = Number.isFinite(lon) ? lon : w.lon;
-    } else if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-      throw new HttpError(400, "自己抓天氣的釣點要填經緯度");
     }
     const r = await env.DB.prepare(
       `INSERT INTO spots (name, lat, lon, wg_spot_id, weather_spot_id, sort_order)
@@ -309,7 +329,15 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
     }
     // 只更新有傳進來的欄位
     // 座標建立後就不能改（天氣、日出日落、定位選釣點都依它）
-    const cols = ["name", "wg_spot_id", "weather_spot_id", "sort_order", "is_default"] as const;
+    const cols = ["name", "wg_spot_id", "weather_spot_id", "sort_order", "is_default", "lat", "lon"] as const;
+    if ("lat" in s || "lon" in s) {
+      // 例外：舊的共用天氣釣點當初沒填位置（座標跟天氣來源一樣），可以補填一次
+      const cur = await getSpot(env, id);
+      const src = cur.weather_spot_id ? await getSpot(env, cur.weather_spot_id) : null;
+      const inherited = !!src && Math.abs(src.lat - cur.lat) < 1e-5 && Math.abs(src.lon - cur.lon) < 1e-5;
+      if (!inherited) throw new HttpError(400, "釣點建立後就不能改座標");
+      if (!validCoords(s.lat, s.lon)) throw new HttpError(400, "經緯度不正確");
+    }
     const sets = cols.filter((c) => c in s);
     if (sets.length === 0) throw new HttpError(400, "沒有要更新的欄位");
     if (s.is_default) await env.DB.prepare("UPDATE spots SET is_default = 0").run();
@@ -364,6 +392,8 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
     const spot = await getSpot(env, t.spot_id);
     const clash = await overlappingTrip(env.DB, uid, t.start_at, t.end_at, Number(seg[1]));
     if (clash) throw new HttpError(400, clashMessage(clash));
+    if (!(await tripOwned(env.DB, uid, Number(seg[1])))) throw new HttpError(404, "找不到出釣紀錄");
+    await assertCoversCatches(env.DB, Number(seg[1]), t.start_at, t.end_at);
     const r = await env.DB.prepare(
       "UPDATE trips SET spot_id = ?, date = ?, start_at = ?, end_at = ?, note = ?, target = COALESCE(?, target) WHERE id = ? AND user_id = ? RETURNING *",
     ).bind(spot.id, twDate(t.start_at), t.start_at, t.end_at, t.note ?? null, t.target ?? null, Number(seg[1]), uid).first();
@@ -464,7 +494,7 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
     ).bind(spot.id, from).first<{ t: number; source: string }>();
     // 預報期間的滿潮／乾潮時間（表格標示用）
     const tideEvents = (await loadTideEvents(env.DB, [spot.id], from, from + days * 86400)).get(spot.id) ?? [];
-    return json({ spot, hours, tideEvents, updatedAt: last?.t ?? null, source: last?.source ?? null, historyHours: history.hours });
+    return json({ spot, hours, tideEvents, updatedAt: last?.t ?? null, source: last?.source ?? null, historyHours: history.hours, fishHistoryHours: fishHistory.hours });
   }
   if (path === "/analysis" && method === "GET") {
     const from = url.searchParams.get("from") ?? "2000-01-01";

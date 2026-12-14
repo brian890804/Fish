@@ -49,6 +49,8 @@ export interface ForecastResponse {
   updatedAt: number | null;
   source: string | null;
   historyHours: number;
+  /** 魚的評分用到的個人紀錄時數 */
+  fishHistoryHours?: number;
   tideEvents: { time: number; type: "high" | "low"; height_cm?: number | null }[];
 }
 

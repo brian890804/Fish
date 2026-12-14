@@ -115,14 +115,14 @@ function CatchRow({ c, trip, onClick, onPhotos }: { c: Catch; trip: Trip; onClic
     <Box onClick={onClick} sx={{ display: "flex", gap: 1.5, alignItems: "center", py: 1, cursor: "pointer" }}>
       <SpeciesIcon species={c.species} sx={{ fontSize: 36 }} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+        <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 0.75 }}>
           <Typography sx={{ fontWeight: 700 }}>
             {hm(c.caught_at)}{dayjs.unix(c.caught_at).format("YYYY-MM-DD") !== trip.date && "（隔天）"} · {c.species === "fish" ? c.fish_name || "魚" : SPECIES_LABEL[c.species]}
             {c.length_cm != null && ` · ${c.length_cm}cm`}
             {c.weight_g != null && ` · ${c.weight_g}g`}
           </Typography>
           <EgiDot color={c.egi_color} size={11} />
-          {waterLabel(c.water_color) && <Typography variant="caption" color="text.secondary">水色 {waterLabel(c.water_color)}</Typography>}
+          {waterLabel(c.water_color) && <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap", flexShrink: 0 }}>水色 {waterLabel(c.water_color)}</Typography>}
         </Box>
         {w && (
           <Typography variant="caption" color="text.secondary">

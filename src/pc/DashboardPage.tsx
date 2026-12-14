@@ -59,7 +59,7 @@ export default function DashboardPage({ onOpenDate, onGoCalendar }: { onOpenDate
         {/* 現在條件 */}
         <Card sx={{ gridColumn: { md: "span 12", lg: "span 8" } }}>
           <CardContent sx={{ p: 3, "&:last-child": { pb: 3 } }}>
-            <ConditionsGrid now={t.now} best={t.best} historyHours={t.fc.data?.historyHours ?? 0} secondaryColumns={6} primarySize={104} secondarySize={64} />
+            <ConditionsGrid now={t.now} best={t.best} historyHours={t.historyHours} species={t.species} secondaryColumns={6} primarySize={104} secondarySize={64} />
           </CardContent>
         </Card>
 

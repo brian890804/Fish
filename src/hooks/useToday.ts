@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import dayjs from "dayjs";
 import { post, useApi } from "../lib/api";
 import type { DayDetail, ForecastHour, ForecastResponse } from "../lib/types";
@@ -43,7 +43,11 @@ export function useToday() {
   };
 
   // 依選中的物種換成那一種的評分（後端同時給軟絲 score、魚 fish_score）
-  const hours = (fc.data?.hours ?? []).map((h) => ({ ...h, score: species === "fish" ? h.fish_score : h.score }));
+  // useMemo：同一份資料不重新產生陣列，預報表（memo）才不會每次都整張重畫
+  const hours = useMemo(
+    () => (fc.data?.hours ?? []).map((h) => ({ ...h, score: species === "fish" ? h.fish_score : h.score })),
+    [fc.data, species],
+  );
   const nowT = dayjs().startOf("hour").unix();
   const now = hours.find((h) => h.time === nowT);
   const endOfDay = dayjs().endOf("day").unix();
@@ -70,6 +74,8 @@ export function useToday() {
     refreshing,
     species,
     setSpecies,
+    // 評分用到的個人紀錄時數（軟絲、魚各自算）
+    historyHours: (species === "fish" ? fc.data?.fishHistoryHours : fc.data?.historyHours) ?? 0,
     spots: list,
     spot,
     setSpotId,

@@ -4,7 +4,7 @@ import {
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMoreRounded";
 import MyLocationIcon from "@mui/icons-material/MyLocationRounded";
-import { getPosition } from "../lib/geo";
+import { getPosition, hasOwnLocation } from "../lib/geo";
 import { post, put, logout } from "../lib/api";
 import { useSpots } from "../hooks/useSpots";
 import type { Spot } from "../lib/types";
@@ -18,8 +18,11 @@ function SpotEditor({ spot, spots, onSaved }: { spot?: Spot; spots: Spot[]; onSa
   const defaultSource = spot ? (spot.weather_spot_id ? String(spot.weather_spot_id) : OWN) : sources[0] ? String(sources[0].id) : OWN;
   const [name, setName] = useState(spot?.name ?? "");
   const [source, setSource] = useState(defaultSource);
-  const [lat, setLat] = useState(spot?.lat?.toString() ?? "");
-  const [lon, setLon] = useState(spot?.lon?.toString() ?? "");
+  // 舊的共用天氣釣點當初沒填位置（沿用天氣來源的座標），可以補填一次
+  const needsLocation = !!spot && !hasOwnLocation(spot, spots);
+  const editCoords = !spot || needsLocation;
+  const [lat, setLat] = useState("");
+  const [lon, setLon] = useState("");
   const [wg, setWg] = useState(spot?.wg_spot_id?.toString() ?? "");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const own = source === OWN;
@@ -38,8 +41,8 @@ function SpotEditor({ spot, spots, onSaved }: { spot?: Spot; spots: Spot[]; onSa
   };
 
   const save = async () => {
-    // 已經建立的釣點不再改座標（天氣、日出日落、定位選釣點都依建立時的座標）
-    const coords = !spot && lat && lon ? { lat: Number(lat), lon: Number(lon) } : {};
+    // 已經建立的釣點不再改座標（天氣、日出日落、定位選釣點都依建立時的座標）；只有還沒有自己位置的舊釣點能補填一次
+    const coords = editCoords && lat && lon ? { lat: Number(lat), lon: Number(lon) } : {};
     const payload = own
       ? { name, weather_spot_id: null, ...coords, wg_spot_id: wg ? Number(wg) : null }
       : { name, weather_spot_id: Number(source), ...coords };
@@ -67,8 +70,8 @@ function SpotEditor({ spot, spots, onSaved }: { spot?: Spot; spots: Spot[]; onSa
         ))}
         <MenuItem value={OWN}>自己抓天氣</MenuItem>
       </TextField>
-      {/* 位置只在新增釣點時填：自己抓天氣時是抓天氣的座標；也用在「新增今天的出釣時，依定位自動選最近的釣點」（2 公里內） */}
-      {!spot && (
+      {/* 位置只在新增釣點時填（舊釣點沒有自己的位置時可補填一次）：自己抓天氣時是抓天氣的座標；也用在「新增今天的出釣時，依定位自動選最近的釣點」（2 公里內） */}
+      {editCoords && (
         <>
           <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
             <TextField size="small" label="緯度" value={lat} onChange={(e) => setLat(e.target.value)} slotProps={{ htmlInput: { inputMode: "decimal" } }} />
@@ -79,7 +82,9 @@ function SpotEditor({ spot, spots, onSaved }: { spot?: Spot; spots: Spot[]; onSa
               用目前位置
             </Button>
             <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
-              {locMsg || "新增今天的出釣時，人在這個座標 2 公里內會自動選這個釣點；建立後就不能再改"}
+              {locMsg || (needsLocation
+                ? "這個釣點還沒有自己的位置，所以不會依定位自動選到；補填一次後就不能再改"
+                : "新增今天的出釣時，人在這個座標 2 公里內會自動選這個釣點；建立後就不能再改")}
             </Typography>
           </Box>
         </>
@@ -91,7 +96,7 @@ function SpotEditor({ spot, spots, onSaved }: { spot?: Spot; spots: Spot[]; onSa
       )}
       {msg && <Alert severity={msg.ok ? "success" : "error"}>{msg.text}</Alert>}
       <Box sx={{ display: "flex", gap: 1 }}>
-        <Button variant="contained" onClick={save} disabled={!name.trim() || (!spot && own && (!lat || !lon))}>{spot ? "儲存" : "新增釣點"}</Button>
+        <Button variant="contained" onClick={save} disabled={!name.trim() || (!spot && (!lat || !lon))}>{spot ? "儲存" : "新增釣點"}</Button>
         {spot && !spot.is_default && (
           <Button onClick={async () => { await put(`/spots/${spot.id}`, { is_default: 1 }); onSaved(); }}>設為預設</Button>
         )}
@@ -123,7 +128,7 @@ export default function SettingsContent() {
             {(spots.data ?? []).map((s) => {
               const src = spots.data!.find((x) => x.id === s.weather_spot_id);
               return (
-                <Accordion key={s.id} disableGutters elevation={0} sx={{ bgcolor: "transparent", "&:before": { display: "none" }, borderBottom: 1, borderColor: "divider" }}>
+                <Accordion key={s.id} disableGutters elevation={0} slotProps={{ transition: { unmountOnExit: true } }} sx={{ bgcolor: "transparent", "&:before": { display: "none" }, borderBottom: 1, borderColor: "divider" }}>
                   <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
                       <Typography sx={{ fontWeight: 700 }}>{s.name}</Typography>
@@ -133,6 +138,7 @@ export default function SettingsContent() {
                       </Typography>
                     </Box>
                   </AccordionSummary>
+                  {/* 收合時不掛載編輯表單（7 個釣點都掛著會讓切到設定頁時卡一下） */}
                   <AccordionDetails>
                     <SpotEditor spot={s} spots={spots.data!} onSaved={() => spots.mutate()} />
                   </AccordionDetails>

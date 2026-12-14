@@ -159,6 +159,9 @@ export default function CatchDialog({ open, trip, item, onClose, onSaved }: Prop
 
   const save = async () => {
     if (!time) return setError("請填時間");
+    const badNum = (s: string) => s.trim() !== "" && !(Number(s) > 0);
+    if (badNum(length)) return setError(`${species === "squid" ? "胴長" : "全長"}要是大於 0 的數字`);
+    if (badNum(weight)) return setError("重量要是大於 0 的數字");
     const payload = {
       trip_id: trip.id,
       caught_at: caughtAt(),
