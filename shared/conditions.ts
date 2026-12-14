@@ -18,6 +18,9 @@ export function twDayStart(date: string): number {
   return Date.parse(`${date}T00:00:00+08:00`) / 1000;
 }
 
+/** 預報表除了未來，也顯示前幾個小時 */
+export const PAST_HOURS = 3;
+
 export function hourFloor(t: number): number {
   return Math.floor(t / 3600) * 3600;
 }

@@ -1,4 +1,4 @@
-import { hourFloor, twDate, twDayStart } from "../shared/conditions";
+import { hourFloor, PAST_HOURS, twDate, twDayStart } from "../shared/conditions";
 import { analyze, forecast, type Species } from "./analysis";
 import { ensureWeather, refreshSpot, type Spot } from "./weather";
 import { loadTideEvents, refreshTide } from "./tide";
@@ -454,7 +454,8 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
         analyze(env.DB, { userId: uid, from: "2000-01-01", to: "2999-12-31", spotId: null, weatherSpotId: spot.id, species }),
       );
     const [history, fishHistory] = await Promise.all([historyOf("squid"), historyOf("fish")]);
-    const from = twDayStart(today);
+    // 從今天 0 點開始；剛過午夜時往前多抓到 3 小時前，表格才能顯示前 3 小時
+    const from = Math.min(twDayStart(today), hourFloor(Date.now() / 1000) - PAST_HOURS * 3600);
     const hours = await forecast(env.DB, spot.id, from, from + days * 86400 - 3600, history, fishHistory);
     const last = await env.DB.prepare(
       // 只看預報期間的列（用主鍵範圍查），不用掃整個歷史

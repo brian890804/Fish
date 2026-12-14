@@ -3,7 +3,7 @@ import InfoIcon from "@mui/icons-material/InfoOutlined";
 import dayjs from "dayjs";
 import type { ForecastHour, ForecastResponse } from "../lib/types";
 import { kn, windColor, waveColor, tempColor, scoreColor } from "../lib/format";
-import { tideRangeClass, type TideState } from "../../shared/conditions";
+import { PAST_HOURS, tideRangeClass, type TideState } from "../../shared/conditions";
 import { SURFACE, TEXT } from "../theme";
 import Arrow from "./Arrow";
 import InfoPopover from "./InfoPopover";
@@ -177,7 +177,8 @@ function ForecastTableInner({
   hours, tideEvents = [], step = 2, cellWidth = 42, rowHeight = 32,
 }: { hours: ForecastHour[]; tideEvents?: TideEvt[]; step?: number; cellWidth?: number; rowHeight?: number }) {
   const nowHour = dayjs().startOf("hour").unix();
-  const cols = hours.filter((h) => h.time >= nowHour - 3600 * (step - 1) && dayjs.unix(h.time).hour() % step === 0);
+  // 前 3 小時也顯示（變淡），方便對照剛剛的實際狀況
+  const cols = hours.filter((h) => h.time >= nowHour - 3600 * PAST_HOURS && dayjs.unix(h.time).hour() % step === 0);
   if (cols.length === 0) return <Typography color="text.secondary" sx={{ px: 2 }}>還沒有預報資料</Typography>;
 
   // 沒有評分（還沒有紀錄或天氣）的列不顯示；評分是哪一種物種由上面的切換決定
@@ -213,12 +214,15 @@ function ForecastTableInner({
         const d = dayjs.unix(h.time);
         const newDay = ci === 0 || d.hour() < step;
         const isNow = h.time <= nowHour && nowHour < h.time + step * 3600;
+        const isPast = h.time + step * 3600 <= nowHour;
         const ctx: Ctx = { from: h.time, to: h.time + step * 3600, newDay, tideEvents };
         return (
           <Box
             key={h.time}
             sx={{
               position: "relative",
+              // 已經過去的時段變淡
+              opacity: isPast ? 0.5 : 1,
               borderLeft: newDay && ci > 0 ? `2px solid ${SURFACE.hairlineStrong}` : undefined,
               // 目前時段加外框
               "&::after": isNow ? { content: '""', position: "absolute", inset: 0, border: "2px solid", borderColor: "primary.main", borderRadius: 1, pointerEvents: "none" } : undefined,
