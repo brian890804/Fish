@@ -8,7 +8,9 @@ import Arrow from "./Arrow";
 /** 未來 7 天每天一張小卡：最佳評分、風、浪、月亮 */
 export default function DailyOutlook({ hours }: { hours: ForecastHour[] }) {
   const days = new Map<string, ForecastHour[]>();
-  for (const h of hours) {
+  // 預報資料包含前一天（給逐時表格用），每日卡片只從今天開始
+  const todayStart = dayjs().startOf("day").unix();
+  for (const h of hours.filter((x) => x.time >= todayStart)) {
     const k = dayjs.unix(h.time).format("YYYY-MM-DD");
     if (!days.has(k)) days.set(k, []);
     days.get(k)!.push(h);

@@ -1,4 +1,4 @@
-import { hourFloor, PAST_HOURS, twDate, twDayStart } from "../shared/conditions";
+import { hourFloor, PAST_DAYS, twDate, twDayStart } from "../shared/conditions";
 import { analyze, forecast, type Species } from "./analysis";
 import { ensureWeather, refreshSpot, type Spot } from "./weather";
 import { loadTideEvents, refreshTide } from "./tide";
@@ -485,15 +485,17 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
         analyze(env.DB, { userId: uid, from: "2000-01-01", to: "2999-12-31", spotId: null, weatherSpotId: spot.id, species }),
       );
     const [history, fishHistory] = await Promise.all([historyOf("squid"), historyOf("fish")]);
-    // 從今天 0 點開始；剛過午夜時往前多抓到 3 小時前，表格才能顯示前 3 小時
-    const from = Math.min(twDayStart(today), hourFloor(Date.now() / 1000) - PAST_HOURS * 3600);
-    const hours = await forecast(env.DB, spot.id, from, from + days * 86400 - 3600, history, fishHistory);
+    // 從前一天 0 點開始（表格顯示前一天的實際浪況），到今天起算的 days 天
+    const todayStart = twDayStart(today);
+    const from = todayStart - PAST_DAYS * 86400;
+    const to = todayStart + days * 86400;
+    const hours = await forecast(env.DB, spot.id, from, to - 3600, history, fishHistory);
     const last = await env.DB.prepare(
       // 只看預報期間的列（用主鍵範圍查），不用掃整個歷史
       "SELECT updated_at AS t, source FROM weather_hourly WHERE spot_id = ? AND time >= ? ORDER BY updated_at DESC, time DESC LIMIT 1",
     ).bind(spot.id, from).first<{ t: number; source: string }>();
     // 預報期間的滿潮／乾潮時間（表格標示用）
-    const tideEvents = (await loadTideEvents(env.DB, [spot.id], from, from + days * 86400)).get(spot.id) ?? [];
+    const tideEvents = (await loadTideEvents(env.DB, [spot.id], from, to)).get(spot.id) ?? [];
     return json({ spot, hours, tideEvents, updatedAt: last?.t ?? null, source: last?.source ?? null, historyHours: history.hours, fishHistoryHours: fishHistory.hours });
   }
   if (path === "/analysis" && method === "GET") {

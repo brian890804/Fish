@@ -1,10 +1,10 @@
-import { memo, useDeferredValue } from "react";
+import { memo, useDeferredValue, useLayoutEffect, useRef } from "react";
 import { Box, Typography } from "@mui/material";
 import InfoIcon from "@mui/icons-material/InfoOutlined";
 import dayjs from "dayjs";
 import type { ForecastHour, ForecastResponse } from "../lib/types";
 import { kn, windColor, waveColor, tempColor, scoreColor } from "../lib/format";
-import { PAST_HOURS, tideRangeClass, type TideState } from "../../shared/conditions";
+import { PAST_DAYS, tideRangeClass, type TideState } from "../../shared/conditions";
 import { SURFACE, TEXT } from "../theme";
 import Arrow from "./Arrow";
 import InfoPopover from "./InfoPopover";
@@ -178,8 +178,22 @@ const ForecastTableInner = memo(function ForecastTableInner({
   hours, tideEvents = [], step = 2, cellWidth = 42, rowHeight = 32,
 }: { hours: ForecastHour[]; tideEvents?: TideEvt[]; step?: number; cellWidth?: number; rowHeight?: number }) {
   const nowHour = dayjs().startOf("hour").unix();
-  // 前 3 小時也顯示（變淡），方便對照剛剛的實際狀況
-  const cols = hours.filter((h) => h.time >= nowHour - 3600 * PAST_HOURS && dayjs.unix(h.time).hour() % step === 0);
+  // 前一天也顯示（變淡），方便對照之前的實際浪況
+  const firstDay = dayjs().startOf("day").subtract(PAST_DAYS, "day").unix();
+  const cols = hours.filter((h) => h.time >= firstDay && dayjs.unix(h.time).hour() % step === 0);
+
+  // 一打開（或切換 1h/2h/3h）就捲到「現在」附近，左邊留前 3 小時；要看前一天再往左滑
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const hasCols = cols.length > 0;
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const target = [...box.querySelectorAll<HTMLElement>("[data-t]")].find((el) => Number(el.dataset.t) + step * 3600 > nowHour - 3 * 3600);
+    if (target) box.scrollLeft = target.offsetLeft - LABEL_W;
+    // 只在打開與切換間隔時捲，背景更新資料時不要把使用者滑到的位置拉回來
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, hasCols]);
+
   if (cols.length === 0) return <Typography color="text.secondary" sx={{ px: 2 }}>還沒有預報資料</Typography>;
 
   // 沒有評分（還沒有紀錄或天氣）的列不顯示；評分是哪一種物種由上面的切換決定
@@ -194,7 +208,7 @@ const ForecastTableInner = memo(function ForecastTableInner({
   const zebra = (i: number) => (i % 2 === 1 ? "rgba(148,163,184,0.05)" : "transparent");
 
   return (
-    <Box sx={{ display: "flex", overflowX: "auto", WebkitOverflowScrolling: "touch", borderTop: 1, borderBottom: 1, borderColor: "divider", scrollbarWidth: "thin" }}>
+    <Box ref={scrollRef} sx={{ position: "relative", display: "flex", overflowX: "auto", WebkitOverflowScrolling: "touch", borderTop: 1, borderBottom: 1, borderColor: "divider", scrollbarWidth: "thin" }}>
       {/* 固定的左側標籤欄：名稱與單位置中 */}
       <Box sx={{ position: "sticky", left: 0, zIndex: 2, bgcolor: SURFACE.raised, boxShadow: `1px 0 0 ${SURFACE.hairlineStrong}, 6px 0 12px -6px rgba(0,0,0,0.6)` }}>
         <Box sx={{ ...cell, width: LABEL_W, minWidth: LABEL_W, height: HEAD_H, boxShadow: "none" }} />
@@ -221,6 +235,7 @@ const ForecastTableInner = memo(function ForecastTableInner({
         return (
           <div
             key={h.time}
+            data-t={h.time}
             style={{
               position: "relative",
               // 已經過去的時段變淡
